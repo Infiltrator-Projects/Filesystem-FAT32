@@ -10,7 +10,7 @@ Validate BPB geometry, root cluster, FAT boundaries and active/mirrored FAT poli
 
 ## 3. Common V2 implementation and capabilities
 
-Common V2 provides probe, mount, file/directory operations, sync and format through the FAT32-selected engine. The hosted FatFs engine supports one mounted volume per loaded image. Native namespace and capacity errors are preserved. BOOT consumes the read-only profile; the dedicated relocation and recovery interface remains separately qualified. The canonical entry point is `infiltrator_filesystem_api_v2`. Consumers must negotiate the actual profile and operation masks and use bounded, partition-relative host I/O. A source-level callback does not by itself establish that every format variant or host profile is qualified.
+The native hosted Common V2 provider exposes CORE probe, mount/unmount, stat, list, read, write, create, remove, rename and truncate; VOLUME query, label retrieval/update, sync, format, check and repair; ALLOCATION map, native DEFRAG operations and a default format profile. The read-only firmware profile excludes hosted mutation. The hosted FatFs engine supports one mounted volume per loaded image. Native namespace and capacity errors are preserved; qualification of each native operation and consumer is separate. The canonical entry point is `infiltrator_filesystem_api_v2`. Consumers must negotiate the actual profile and operation masks and use bounded, partition-relative host I/O. A source-level callback does not by itself establish that every format variant or host profile is qualified.
 
 ## 4. Integrity, mutation, allocation and recovery
 
