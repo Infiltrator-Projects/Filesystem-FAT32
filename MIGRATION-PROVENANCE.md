@@ -1,5 +1,7 @@
 # FAT32 source and licence provenance
 
+> **Historical source and package provenance.** This record describes the 0.1.3 extraction and original release architecture. Current production uses only the canonical Common V2 shared object; historical .ko/.efi, embedded source and worker paths are not current delivery instructions. See [README](README.md) and [one-module architecture](docs/ONE_MODULE_END_STATE.md).
+
 - Authoritative original source: https://github.com/Infiltrator-Projects/Filesystems
 - Pinned Filesystems revision: `0c30a80da199dd552a9f80ff98dea6fb3380b70d`
 - 50 original editable Linux FAT/VFAT and TianoCore EDK2 EFI source files copied under `native/filesystems/fat/linux/` and `native/filesystems/fat/efi/`; verified with exact matching Git object hashes.
