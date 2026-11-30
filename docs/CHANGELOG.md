@@ -1,5 +1,9 @@
 # Filesystem FAT32 changelog
 
+## Current release
+
+[v0.1.26 is published](https://github.com/Infiltrator-Projects/Filesystem-FAT32/releases/tag/v0.1.26) with the portable amd64 DEB and CPU-native source-first RUN. The entries below are historical; earlier separate drivers and worker ABI are not current production interfaces.
+
 ## 0.1.3 — 2026-10-30 (recover and qualify original engine)
 
 - Recovered all 25 canonical defragmentation, relocation, journaling, allocation and
