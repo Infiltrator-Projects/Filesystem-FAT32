@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0
-# Independently compile the FAT32-specific Linux VFAT namespace adapter.
-# They depend on the normal Linux FAT core, as upstream vfat.ko does.
-# NEVER silently replace the distribution's existing fat.ko or vfat.ko.
+# Build only this provider's native Linux namespace adapter.
+# Requires the kernel's normal FAT core; never replace distribution modules.
 obj-m += fat32.o
-fat32-y := namei_fat32.o
+fat32-y := fat32_linux_namei_fat32.o

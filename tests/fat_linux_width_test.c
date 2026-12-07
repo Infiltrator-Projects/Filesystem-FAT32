@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Exercise the kernel's read-only variant preflight against regular images. */
 #define _POSIX_C_SOURCE 200809L
-#include "fat_variant_guard.h"
+#include "fat32_linux_fat_variant_guard.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
