@@ -104,7 +104,7 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
     const IfsFsCoreOpsV2 *fs=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_CORE);
     const IfsFsVolumeOpsV2 *vol=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);
     const IfsFsDefragOpsV2 *defrag=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_DEFRAG);
-    const char *paths[]={"/RELOC-A.BIN","/RELOC-B.BIN"};
+    const char *paths[]={"/RELOC-A.BIN","/NEST/RELOC-B.BIN"};
     uint8_t *payload=NULL,*actual=NULL;
     IfsFsVolumeInfoV2 info={.structure_bytes=sizeof(info)};
     void *session=NULL,*plan=NULL;
@@ -112,7 +112,11 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
 #define RELOC_CHECK(x) do{if(!(x)){fprintf(stderr,"FAT32 relocation line %d: %s\n",__LINE__,#x);goto cleanup;}}while(0)
     for(unsigned pass=0u;pass<3u;++pass){
         RELOC_CHECK(vol->format(io,32u,NULL,0u)==IFS_FS_OK);
+        uint8_t native_boot[512];
+        RELOC_CHECK(pread(disk->fd,native_boot,sizeof native_boot,0)==(ssize_t)sizeof native_boot);
+        RELOC_CHECK(!memcmp(native_boot+3,"MSDOS5.0",8) && read16(native_boot+14)==32u);
         RELOC_CHECK(fs->mount(io,&session,&info)==IFS_FS_OK);
+        RELOC_CHECK(fs->create(session,"/NEST",IFS_FS_ENTRY_DIRECTORY)==IFS_FS_OK);
         const uint32_t unit=info.block_bytes;
         if(!payload)payload=malloc((size_t)unit*3u);
         if(!actual)actual=malloc(unit);
@@ -143,20 +147,22 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
         RELOC_CHECK(fs->mount(io,&session,&info)==IFS_FS_OK);
         RELOC_CHECK(defrag->plan(session,"/",pass?10u:0u,&plan)==IFS_FS_OK && plan);
         if(pass==2u){
-            disk->fail_flush=disk->flushes+5u;
+            /* Failure before publishing allocation changes: ordinary FAT
+             * must remount without a private replay record. */
+            disk->fail_flush=disk->flushes+1u;
             RELOC_CHECK(defrag->execute(session,plan,&moved)!=IFS_FS_OK);
             disk->fail_flush=0u;
             defrag->release_plan(session,plan);plan=NULL;
             RELOC_CHECK(fs->unmount(session)==IFS_FS_IO_ERROR);session=NULL;
             uint32_t variant=0u;
             RELOC_CHECK(fs->probe(&ro,&variant)==IFS_FS_OK && variant==32u);
-            RELOC_CHECK(fs->mount(&ro,&session,&info)!=IFS_FS_OK && !session);
+            RELOC_CHECK(fs->mount(&ro,&session,&info)==IFS_FS_OK);
+            RELOC_CHECK(fs->unmount(session)==IFS_FS_OK);session=NULL;
             RELOC_CHECK(fs->mount(io,&session,&info)==IFS_FS_OK);
             uint64_t repaired=UINT64_MAX;
-            RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && repaired==1u);
             RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && !repaired);
-            /* A second fresh plan completes relocation from the recovered
-             * consistent, potentially still fragmented filesystem. */
+            RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && !repaired);
+            /* A fresh plan completes standard FAT relocation. */
             RELOC_CHECK(defrag->plan(session,"/",10u,&plan)==IFS_FS_OK && plan);
         }
         RELOC_CHECK(defrag->execute(session,plan,&moved)==IFS_FS_OK);
