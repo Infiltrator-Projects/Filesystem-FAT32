@@ -39,7 +39,7 @@ The target installation is `/System/Filesystems/FAT32.so` and `/System/Resources
 
 ## 7. Technical references and provenance
 
-- [Provider implementation](native/filesystems/fat/portable/fatfs_module.c)
+- [Provider implementation](native/filesystems/fat32/portable/fat32_portable_module.c)
 - [Native design or source provenance](docs/VALIDATION.md)
 - [Migration and source history](MIGRATION-PROVENANCE.md)
 - [Original-format reference source](docs/FAT32.pdfstreams) and [PDF](docs/FAT32.pdf)

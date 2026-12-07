@@ -10,12 +10,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 WIDTH = int((ROOT / "standalone" / "WIDTH").read_text().strip())
 NAME = f"FAT{WIDTH}.so"
-BASE = ROOT / "native/filesystems/fat"
+BASE = ROOT / "native/filesystems/fat32"
 MOD = BASE / "module"
 PORT = BASE / "portable"
 DEF = BASE / "defrag"
 SOURCES = [MOD / "fat32_module.c"] + [
-    PORT / n for n in ("fatfs_module.c", "ff.c", "ffunicode.c", "fatfs_libc.c")
+    PORT / n for n in ("fat32_portable_module.c", "fat32_engine.c", "fat32_unicode.c", "fat32_fatfs_libc.c")
 ]
 INCLUDES = [MOD, PORT, ROOT / "src/infiltratr-common/include"]
 EXPORTS = ("infiltrator_filesystem_api_v2",)
@@ -212,8 +212,8 @@ def release_source_files():
     for p in paths:
         q = p.as_posix()
         selected = (
-            (q.startswith("native/filesystems/fat/") and
-             not q.startswith("native/filesystems/fat/defrag/")) or
+            (q.startswith("native/filesystems/fat32/") and
+             not q.startswith("native/filesystems/fat32/defrag/")) or
             q.startswith("standalone/") or q.startswith("docs/") or
             q in ("README.md", "VERSION", "MIGRATION-PROVENANCE.md",
                   "tests/common_v2_abi_test.c", f"tests/fat{WIDTH}_module_test.c",

@@ -23,12 +23,12 @@
 */
 
 
-#include "ff.h"
+#include "fat32_engine.h"
 
 #if FF_USE_LFN	/* This module will be blanked at non-LFN configuration */
 
 #if FF_DEFINED != 80386	/* Revision ID */
-#error Wrong include file (ff.h).
+#error Wrong include file (fat32_engine.h).
 #endif
 
 #define MERGE2(a, b) a ## b

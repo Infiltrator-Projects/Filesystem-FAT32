@@ -27,10 +27,10 @@ extern "C" {
 #endif
 
 #if !defined(FFCONF_DEF)
-#include "ffconf.h"		/* FatFs configuration options */
+#include "fat32_config.h"		/* FatFs configuration options */
 #endif
 #if FF_DEFINED != FFCONF_DEF
-#error Wrong configuration file (ffconf.h).
+#error Wrong configuration file (fat32_config.h).
 #endif
 
 
@@ -385,7 +385,7 @@ DWORD get_fattime (void);	/* Get current time */
 #endif
 
 
-/* LFN support functions (defined in ffunicode.c) */
+/* LFN support functions (defined in fat32_unicode.c) */
 
 #if FF_USE_LFN >= 1
 WCHAR ff_oem2uni (WCHAR oem, WORD cp);	/* OEM code to Unicode conversion */

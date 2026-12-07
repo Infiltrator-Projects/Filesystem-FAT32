@@ -1,8 +1,8 @@
 {
   "name": "fat32",
-  "directory": "native/filesystems/fat/linux",
+  "directory": "native/filesystems/fat32/linux",
   "paths": [
-    "native/filesystems/fat"
+    "native/filesystems/fat32"
   ],
   "makefile": "Makefile.variants"
 }
