@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * FAT32 provider-owned redo journal. Standard FAT data, directories and
- * allocation tables remain unchanged in format. Native formatting reserves
- * 80 sectors, identifies that reservation with an OEM tag, and initializes
- * two independent commit headers. No external journal, device pathname or
+ * Retired FAT32 redo-journal replay, for previously issued media only. Standard FAT data, directories and
+ * allocation tables remain unchanged in format. Earlier releases reserved
+ * 80 sectors, tagged the OEM field, and initialized two commit headers.
+ * New formats and relocations never publish these records. No external journal, device pathname or
  * retired worker ABI is used. The host supplies bounded storage and durable
  * barriers only. Foreign FAT media can still use the same CORE engine.
  *
@@ -194,21 +194,6 @@ static int fj_checkpoint(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g,
     int rc=fj_flush(h);if(rc!=IFS_FS_OK)return rc;
     return fj_clear(h,g,identity);
 }
-static int fj_commit(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g,
-                     uint32_t identity,const FjPatch *p,uint32_t count)
-{
-    if(!fj_writable(h,g))return IFS_FS_ACCESS;
-    int rc=fj_targets(h,g,p,count);if(rc!=IFS_FS_OK)return rc;
-    for(uint32_t i=0u;i<count;++i){
-        rc=fj_write(h,g,FJ_FIRST_DATA+i,p[i].data);if(rc!=IFS_FS_OK)return rc;
-    }
-    rc=fj_flush(h);if(rc!=IFS_FS_OK)return rc;
-    uint8_t header[4096];fj_make_header(header,g,identity,p,count);
-    rc=fj_publish(h,g,header);if(rc!=IFS_FS_OK)return rc;
-    /* Cancellation is intentionally not observed after commit publication.
-     * Finish checkpointing or retain a recoverable transaction. */
-    return fj_checkpoint(h,g,identity,p,count);
-}
 static int fj_mount(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g,
                     int *present,uint64_t *recovered)
 {
@@ -238,14 +223,5 @@ static int fj_mount(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g,
     if(rc==IFS_FS_OK)*recovered=1u;
 done:
     h->release(h->context,data);return rc;
-}
-static int fj_initialize(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g)
-{
-    uint32_t identity=0u;
-    int rc=fj_identity(h,g,&identity);if(rc!=IFS_FS_OK)return rc;
-    /* Initialization only writes reserved sectors on newly formatted media.
-     * Clean headers can also be installed on a larger physical-sector host;
-     * relocation itself remains gated until its atomicity is qualified. */
-    return fj_clear(h,g,identity);
 }
 #endif
