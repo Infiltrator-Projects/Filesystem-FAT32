@@ -212,8 +212,7 @@ def release_source_files():
     for p in paths:
         q = p.as_posix()
         selected = (
-            (q.startswith("native/filesystems/fat32/") and
-             not q.startswith("native/filesystems/fat32/defrag/")) or
+            q.startswith("native/filesystems/fat32/") or
             q.startswith("standalone/") or q.startswith("docs/") or
             q in ("README.md", "VERSION", "MIGRATION-PROVENANCE.md",
                   "tests/common_v2_abi_test.c", f"tests/fat{WIDTH}_module_test.c",
