@@ -4,9 +4,9 @@
  * rejects overlapping operations with BUSY. A .so is not a Linux VFS mount or EFI driver.
  * V4 separately exposes explicitly requested partition formatting.
  */
-#include "fatfs_module.h"
-#include "ff.h"
-#include "diskio.h"
+#include "fat32_portable_module.h"
+#include "fat32_engine.h"
+#include "fat32_diskio.h"
 #include "fat32_module.h"
 #include "infiltratr/filesystem_module_v2.h"
 extern DWORD ifs_fatfs_native_next_cluster(FIL *file, DWORD cluster);
