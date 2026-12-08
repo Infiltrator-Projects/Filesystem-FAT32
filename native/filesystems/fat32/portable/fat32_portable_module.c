@@ -12,7 +12,7 @@
 extern DWORD ifs_fatfs_native_next_cluster(FIL *file, DWORD cluster);
 #include <string.h>
 #include <stdatomic.h>
-#include "fat32_journal.h"
+#include "fat32_metadata.h"
 
 /* The native engine has one active image and shared scratch/IO state.
  * Enforce exclusion inside the V2 provider, not merely in its callers.
@@ -654,8 +654,7 @@ static struct {
     uintptr_t serial;       /* Never recycle opaque Common mount handles. */
     uintptr_t active_handle;
     int mounted;
-    int journal_present,mutation_fault;
-    uint64_t mount_recovered;
+    int mutation_fault;
     void *reloc_plan;
     uintptr_t reloc_token;
 } common_session;
@@ -735,9 +734,6 @@ static int common_mount(const IfsFsHostRuntimeV2 *host, void **context,
     input.device_bytes=host->volume_bytes;
     if (ifs_fat32_probe(&input,&geometry)!=0)
         return probe_io.error==IFS_FS_OK?IFS_FS_NOT_FOUND:probe_io.error;
-    int journal_present=0;uint64_t recovered=0u;
-    int journal_rc=fj_mount(host,&geometry,&journal_present,&recovered);
-    if(journal_rc!=IFS_FS_OK)return journal_rc;
     /* Common V2 hosts can omit later optional fields. Never read beyond
      * the caller's declared prefix; retain only bytes this session owns. */
     size_t host_bytes=host->structure_bytes<sizeof(common_session.host) ?
@@ -763,8 +759,6 @@ static int common_mount(const IfsFsHostRuntimeV2 *host, void **context,
     }
     common_session.active_handle=++common_session.serial;
     common_session.mounted=1;
-    common_session.journal_present=journal_present;
-    common_session.mount_recovered=recovered;
     common_session.mutation_fault=0;
     info->variant=32u;
     info->max_name_bytes=765u; /* FAT LFN: 255 UTF-16 units, max 3 UTF-8 bytes each. */
@@ -793,8 +787,7 @@ static int common_unmount(void *context)
     fat_reloc_discard();
     if(selected && detach()!=0)return IFS_FS_IO_ERROR;
     common_session.mounted=0;common_session.active_handle=0u;
-    common_session.mutation_fault=0;common_session.journal_present=0;
-    common_session.mount_recovered=0u;
+    common_session.mutation_fault=0;
     return fault?IFS_FS_IO_ERROR:IFS_FS_OK;
 }
 static int guarded_common_unmount(void *context)
