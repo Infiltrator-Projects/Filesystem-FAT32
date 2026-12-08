@@ -36,19 +36,19 @@ static uint64_t fr_hash(const void *data,uint32_t n)
 }
 static uint32_t fr_entry(const uint8_t *fat,uint32_t c)
 {
-    return fj_u32(fat+(size_t)c*4u)&0x0fffffffu;
+    return fat32_meta_u32(fat+(size_t)c*4u)&0x0fffffffu;
 }
 static void fr_set(uint8_t *fat,uint32_t c,uint32_t n)
 {
     uint8_t *p=fat+(size_t)c*4u;
-    fj_p32(p,(fj_u32(p)&0xf0000000u)|(n&0x0fffffffu));
+    fat32_meta_p32(p,(fat32_meta_u32(p)&0xf0000000u)|(n&0x0fffffffu));
 }
 static uint32_t fr_dir_first(const uint8_t *e)
-{return ((fj_u16(e+20u)&0x0fffu)<<16)|fj_u16(e+26u);}
+{return ((fat32_meta_u16(e+20u)&0x0fffu)<<16)|fat32_meta_u16(e+26u);}
 static void fr_dir_set(uint8_t *e,uint32_t c)
 {
-    fj_p16(e+20u,(fj_u16(e+20u)&0xf000u)|(c>>16));
-    fj_p16(e+26u,c&0xffffu);
+    fat32_meta_p16(e+20u,(fat32_meta_u16(e+20u)&0xf000u)|(c>>16));
+    fat32_meta_p16(e+26u,c&0xffffu);
 }
 static int fr_cancel(const IfsFsHostRuntimeV2 *h)
 {return h->cancelled && h->cancelled(h->context);}
@@ -99,8 +99,8 @@ static int fr_plan(void *context,const char *path,uint32_t policy,void **out)
     rc=common_v2_check(context,0u,&errors);if(rc!=IFS_FS_OK)return rc;
     if(errors)return IFS_FS_CORRUPT;
     uint8_t boot[4096];
-    rc=fj_read(h,&g,0u,boot);if(rc!=IFS_FS_OK)return rc;
-    const uint32_t flags=fj_u16(boot+40u);
+    rc=fat32_meta_read(h,&g,0u,boot);if(rc!=IFS_FS_OK)return rc;
+    const uint32_t flags=fat32_meta_u16(boot+40u);
     if((flags&0x80u) && (flags&0x0fu))return IFS_FS_UNSUPPORTED;
     const uint32_t sector=g.bytes_per_sector,unit=g.cluster_bytes;
     const uint32_t fat_bytes=(uint32_t)g.sectors_per_fat*sector;
@@ -136,7 +136,7 @@ static int fr_plan(void *context,const char *path,uint32_t policy,void **out)
             const uint32_t first_sector=(uint32_t)(fr_offset(&g,cluster)/sector);
             for(uint32_t n=0u;n<g.sectors_per_cluster && !finished;++n){
                 const uint32_t ds=first_sector+n;
-                rc=fj_read(h,&g,ds,dir);if(rc!=IFS_FS_OK)goto done;
+                rc=fat32_meta_read(h,&g,ds,dir);if(rc!=IFS_FS_OK)goto done;
                 for(uint32_t at=0u;at<sector;at+=32u){
                     const uint8_t *e=dir+at;
                     if(!e[0]){finished=1;break;}
@@ -147,7 +147,7 @@ static int fr_plan(void *context,const char *path,uint32_t policy,void **out)
                         if(rc!=IFS_FS_OK)goto done;
                         continue;
                     }
-                    const uint32_t size=fj_u32(e+28),blocks=size/unit+(size%unit!=0u);
+                    const uint32_t size=fat32_meta_u32(e+28),blocks=size/unit+(size%unit!=0u);
                     if(!blocks){if(fr_dir_first(e)){rc=IFS_FS_CORRUPT;goto done;}continue;}
                     if(blocks>limit-2u || blocks>limit-p->slot_count){rc=IFS_FS_CORRUPT;goto done;}
                     if(p->file_count==p->file_capacity){
@@ -253,14 +253,14 @@ static int fr_link(FatRelocPlan *p,uint8_t *fat,uint32_t cluster,uint32_t next)
     uint8_t block[4096],verify[4096];
     for(uint32_t copy=p->copies;copy>0u;--copy){
         const uint32_t target=base+(copy-1u)*g->sectors_per_fat+n;
-        int rc=fj_read(h,g,target,block);if(rc!=IFS_FS_OK)return rc;
-        if((fj_u32(block+off)&0x0fffffffu)!=old)return IFS_FS_CORRUPT;
-        fj_p32(block+off,(fj_u32(block+off)&0xf0000000u)|next);
-        rc=fj_write(h,g,target,block);if(rc!=IFS_FS_OK)return rc;
-        rc=fj_read(h,g,target,verify);if(rc!=IFS_FS_OK)return rc;
+        int rc=fat32_meta_read(h,g,target,block);if(rc!=IFS_FS_OK)return rc;
+        if((fat32_meta_u32(block+off)&0x0fffffffu)!=old)return IFS_FS_CORRUPT;
+        fat32_meta_p32(block+off,(fat32_meta_u32(block+off)&0xf0000000u)|next);
+        rc=fat32_meta_write(h,g,target,block);if(rc!=IFS_FS_OK)return rc;
+        rc=fat32_meta_read(h,g,target,verify);if(rc!=IFS_FS_OK)return rc;
         if(memcmp(block,verify,sector))return IFS_FS_IO_ERROR;
     }
-    int rc=fj_flush(h);if(rc==IFS_FS_OK)fr_set(fat,cluster,next);
+    int rc=fat32_meta_flush(h);if(rc==IFS_FS_OK)fr_set(fat,cluster,next);
     return rc;
 }
 /* Standard FAT32 FSInfo is advisory. Invalidate the cached free count and
@@ -269,19 +269,19 @@ static int fr_link(FatRelocPlan *p,uint8_t *fat,uint32_t cluster,uint32_t next)
 static int fr_invalidate_fsinfo(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g)
 {
     uint8_t boot[4096],block[4096];
-    int rc=fj_read(h,g,0u,boot);if(rc!=IFS_FS_OK)return rc;
-    const uint32_t reserved=fj_u16(boot+14u),info=fj_u16(boot+48u),backup=fj_u16(boot+50u);
+    int rc=fat32_meta_read(h,g,0u,boot);if(rc!=IFS_FS_OK)return rc;
+    const uint32_t reserved=fat32_meta_u16(boot+14u),info=fat32_meta_u16(boot+48u),backup=fat32_meta_u16(boot+50u);
     if(!info || info>=reserved || info==backup)return IFS_FS_OK;
     uint32_t sectors[2]={info,backup && backup<reserved && backup+info<reserved?backup+info:info};
     for(unsigned i=0u;i<2u;++i){
         if(i && sectors[i]==sectors[0])continue;
-        rc=fj_read(h,g,sectors[i],block);if(rc!=IFS_FS_OK)return rc;
-        if(fj_u32(block)!=0x41615252u || fj_u32(block+484u)!=0x61417272u ||
-           fj_u32(block+508u)!=0xaa550000u)continue;
-        fj_p32(block+488u,UINT32_MAX);fj_p32(block+492u,UINT32_MAX);
-        rc=fj_write(h,g,sectors[i],block);if(rc!=IFS_FS_OK)return rc;
+        rc=fat32_meta_read(h,g,sectors[i],block);if(rc!=IFS_FS_OK)return rc;
+        if(fat32_meta_u32(block)!=0x41615252u || fat32_meta_u32(block+484u)!=0x61417272u ||
+           fat32_meta_u32(block+508u)!=0xaa550000u)continue;
+        fat32_meta_p32(block+488u,UINT32_MAX);fat32_meta_p32(block+492u,UINT32_MAX);
+        rc=fat32_meta_write(h,g,sectors[i],block);if(rc!=IFS_FS_OK)return rc;
     }
-    return fj_flush(h);
+    return fat32_meta_flush(h);
 }
 static int fr_move(FatRelocPlan *p,uint32_t slot,uint32_t dest,
                    uint8_t *fat,uint8_t *data,uint8_t *copy,
@@ -304,10 +304,10 @@ static int fr_move(FatRelocPlan *p,uint32_t slot,uint32_t dest,
     if(fr_cancel(h))return IFS_FS_BUSY;
     uint8_t dir[4096];
     if(!logical){
-        int rc=fj_read(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)return rc;
+        int rc=fat32_meta_read(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)return rc;
         uint8_t *e=dir+f->directory_offset;
         if(!e[0] || e[0]==0xe5u || (e[11]&0x18u) ||
-           fr_dir_first(e)!=src || fj_u32(e+28)!=f->size)
+           fr_dir_first(e)!=src || fat32_meta_u32(e+28)!=f->size)
             return IFS_FS_CORRUPT;
         fr_dir_set(e,dest);
     }else if(fr_entry(fat,p->slots[slot-1u].cluster)!=src)
@@ -317,7 +317,7 @@ static int fr_move(FatRelocPlan *p,uint32_t slot,uint32_t dest,
     if(fr_hash(data,unit)!=s->digest)return IFS_FS_CORRUPT;
     rc=ifs_fs_host_write_bytes_v2(h,fr_offset(g,dest),data,unit);
     if(rc!=IFS_FS_OK)return rc;
-    rc=fj_flush(h);if(rc!=IFS_FS_OK)return rc;
+    rc=fat32_meta_flush(h);if(rc!=IFS_FS_OK)return rc;
     rc=ifs_fs_host_read_bytes_v2(h,fr_offset(g,dest),copy,unit);
     if(rc!=IFS_FS_OK)return rc;
     if(memcmp(data,copy,unit))return IFS_FS_IO_ERROR;
@@ -328,10 +328,10 @@ static int fr_move(FatRelocPlan *p,uint32_t slot,uint32_t dest,
     if(logical){
         rc=fr_link(p,fat,p->slots[slot-1u].cluster,dest);if(rc!=IFS_FS_OK)return rc;
     }else{
-        rc=fj_write(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)return rc;
-        rc=fj_flush(h);if(rc!=IFS_FS_OK)return rc;
+        rc=fat32_meta_write(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)return rc;
+        rc=fat32_meta_flush(h);if(rc!=IFS_FS_OK)return rc;
         uint8_t verified[4096];
-        rc=fj_read(h,g,f->directory_sector,verified);if(rc!=IFS_FS_OK)return rc;
+        rc=fat32_meta_read(h,g,f->directory_sector,verified);if(rc!=IFS_FS_OK)return rc;
         if(memcmp(dir,verified,sector))return IFS_FS_IO_ERROR;
     }
     rc=fr_link(p,fat,src,0u);if(rc!=IFS_FS_OK)return rc;
@@ -442,10 +442,10 @@ static int fr_verify(void *context,void *token)
     uint8_t dir[4096];
     for(uint32_t i=0u;i<p->file_count;++i){
         const FatRelocFile *f=&p->files[i];
-        rc=fj_read(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)goto done;
+        rc=fat32_meta_read(h,g,f->directory_sector,dir);if(rc!=IFS_FS_OK)goto done;
         const uint8_t *e=dir+f->directory_offset;
         if(!e[0] || e[0]==0xe5u || (e[11]&0x18u) ||
-           fr_dir_first(e)!=(f->count?f->target:0u) || fj_u32(e+28)!=f->size){
+           fr_dir_first(e)!=(f->count?f->target:0u) || fat32_meta_u32(e+28)!=f->size){
             rc=IFS_FS_CORRUPT;goto done;
         }
         for(uint32_t j=0u;j<f->count;++j){
@@ -481,7 +481,6 @@ static int fr_recover(void *context,uint32_t flags,uint64_t *repaired)
     int rc;
     uint64_t errors=0u;rc=common_v2_check(context,0u,&errors);
     if(rc!=IFS_FS_OK || errors)return rc!=IFS_FS_OK?rc:IFS_FS_CORRUPT;
-    *repaired=common_session.mount_recovered;common_session.mount_recovered=0u;
     return IFS_FS_OK;
 }
 static int guarded_fr_plan(void *v,const char *path,uint32_t policy,void **p)
