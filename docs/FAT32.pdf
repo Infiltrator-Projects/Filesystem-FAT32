@@ -338,7 +338,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 29 0 R >>
 endobj
 29 0 obj
-<< /Length 2634 >>
+<< /Length 2628 >>
 stream
 0.06 0.15 0.23 rg 0 768 595 74 re f
 1 1 1 rg BT /F2 10 Tf 43 811 Td (INFILTRATOR / FILESYSTEM ENGINEERING) Tj ET
@@ -358,8 +358,8 @@ BT /F2 22 Tf 43 784 Td (FAT32 - technical reference) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 552 Td (; ECMA-107, 2nd edition, June 1995,) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 538 Td (https://ecma-international.org/publications-and-standards/standards/ecma-107/ .) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 524 Td (Historical nonstandard profiles are not normative for the Microsoft EFI format.) Tj ET
-0.08 0.14 0.20 rg BT /F2 14 Tf 43 370 Td (Version 0.1.27 - native incremental relocation) Tj ET
-0.08 0.14 0.20 rg BT /F3 10 Tf 43 345 Td (Dependency-ordered relocation uses standard FAT metadata and durable writes.) Tj ET
+0.08 0.14 0.20 rg BT /F2 14 Tf 43 370 Td (Version 0.1.28 - adaptive range relocation) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 345 Td (Range splices batch native FAT metadata and reuse available scratch space.) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 331 Td (Experimental private journal creation and replay have been removed.) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 317 Td (No private on-disk format extension is required for relocation.) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 303 Td (FAT is not transactional; abrupt power loss can still require native repair.) Tj ET
@@ -401,5 +401,5 @@ xref
 trailer
 << /Size 30 /Root 1 0 R >>
 startxref
-30737
+30731
 %%EOF
