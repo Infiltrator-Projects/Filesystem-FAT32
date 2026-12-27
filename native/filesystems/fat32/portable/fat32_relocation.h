@@ -582,6 +582,157 @@ done:
     if(fat)h->release(h->context,fat);
     return rc;
 }
+/* An interrupted range splice can leave one detached chain. Preserve its
+ * clusters under a new 8.3 name. Never free them, infer a missing live
+ * link or change a reachable FAT entry. A second or ambiguous component
+ * requires a separate offline repair. */
+static int fr_bit(const uint8_t *map,uint32_t c)
+{return (map[c/8u]>>(c%8u))&1u;}
+static int fr_detached(const uint8_t *fat,const uint8_t *owned,uint32_t c)
+{
+    const uint32_t val=fr_entry(fat,c);
+    return !fr_bit(owned,c) && val && (val<0x0ffffff0u || val>=0x0ffffff8u);
+}
+static int fr_orphan_root(const IfsFsHostRuntimeV2 *h,const IfsFat32Volume *g,
+                          const uint8_t *fat,uint32_t *sector,uint32_t *offset,
+                          uint8_t *dir)
+{
+    uint32_t current=g->root_cluster;
+    const uint32_t bytes=g->bytes_per_sector;
+    /* Do not overwrite deleted entries, grow the root or disturb LFN
+     * chains. Require another native end marker after the new entry. */
+    int lfn=0;
+    for(uint32_t depth=0;depth<g->cluster_count;depth++){
+        if(current<2 || current>=g->cluster_count+2u)return IFS_FS_CORRUPT;
+        for(uint32_t j=0;j<g->cluster_bytes/bytes;j++){
+            if(fr_cancel(h))return IFS_FS_BUSY;
+            uint64_t address=fr_offset(g,current)/bytes+j;
+            if(address>UINT32_MAX)return IFS_FS_UNSUPPORTED;
+            *sector=(uint32_t)address;
+            int rc=fat32_meta_read(h,g,*sector,dir);
+            if(rc)return rc;
+            for(uint32_t i=0;i<bytes;i+=32){
+                if(!dir[i]){
+                    if(lfn || i+32>=bytes || dir[i+32])return IFS_FS_NO_SPACE;
+                    *offset=i;return IFS_FS_OK;
+                }
+                lfn=dir[i]!=0xe5u && dir[i+11u]==0x0fu;
+            }
+        }
+        current=fr_entry(fat,current);
+        if(current>=0x0ffffff8u)return IFS_FS_NO_SPACE;
+    }
+    return IFS_FS_CORRUPT;
+}
+static int fr_salvage(void *context,uint64_t *repaired)
+{
+    const IfsFsHostRuntimeV2 *h=&common_session.host;
+    IfsFat32Volume g;
+    int rc=fr_geometry(h,&g);if(rc)return rc;
+    if(!common_writable() || !(h->capabilities&IFS_FS_HOST_DURABLE))return IFS_FS_ACCESS;
+    const uint32_t limit=g.cluster_count+2u,width=g.bytes_per_sector;
+    if(volume.n_fatent!=limit || volume.wflag||volume.dirbase!=g.root_cluster)return IFS_FS_CORRUPT;
+    uint8_t sector[4096],root[4096];
+    if((rc=fat32_meta_read(h,&g,0u,sector)))return rc;
+    if(fat32_meta_u16(sector+40u)&0x80u)return IFS_FS_UNSUPPORTED;
+    FatCheckV2 audit={0};
+    audit.table.obj.fs=&volume;
+    const uint32_t bytes=(limit+7u)/8u;
+    uint8_t *fat=h->allocate(h->context,(size_t)limit*4u);
+    uint8_t *incoming=h->allocate(h->context,bytes);
+    audit.owned=h->allocate(h->context,bytes);
+    rc=IFS_FS_NO_MEMORY;
+    if(!fat||!incoming||!audit.owned)goto done;
+    memset(audit.owned,0,bytes);memset(incoming,0,bytes);
+    if((rc=check_mirrors(&audit))||(rc=check_enqueue(&audit,g.root_cluster)))goto done;
+    for(uint32_t i=0;i<audit.queued;i++){
+        if((rc=check_directory(&audit,audit.queue[i],g.cluster_bytes)))goto done;
+    }
+    if(audit.errors){rc=IFS_FS_CORRUPT;goto done;}
+    rc=ifs_fs_host_read_bytes_v2(h,g.fat_offset,fat,limit*4u);
+    if(rc)goto done;
+    uint32_t lost=0,head=0,tail=0;
+    for(uint32_t c=2;c<limit;c++){
+        if(fr_cancel(h)){rc=IFS_FS_BUSY;goto done;}
+        if(!fr_detached(fat,audit.owned,c))continue;
+        lost++;
+        uint32_t to=fr_entry(fat,c);
+        if(to>=0x0ffffff8u)continue;
+        if(to<2||to>=limit){rc=IFS_FS_CORRUPT;goto done;}
+        if(fr_bit(audit.owned,to))continue;
+        if(!fr_detached(fat,audit.owned,to)||fr_bit(incoming,to)){
+            rc=IFS_FS_CORRUPT;goto done;
+        }
+        incoming[to/8u]|=(uint8_t)(1u<<(to%8u));
+    }
+    if(!lost || (uint64_t)lost*g.cluster_bytes>UINT32_MAX){rc=IFS_FS_CORRUPT;goto done;}
+    for(uint32_t c=2;c<limit;c++)if(fr_detached(fat,audit.owned,c)&&!fr_bit(incoming,c)){
+        if(head){rc=IFS_FS_CORRUPT;goto done;}
+        head=c;
+    }
+    if(!head){rc=IFS_FS_CORRUPT;goto done;}
+    tail=head;
+    for(uint32_t i=1;i<lost;i++){
+        tail=fr_entry(fat,tail);
+        if(tail<2u||tail>=limit||!fr_detached(fat,audit.owned,tail)){
+            rc=IFS_FS_CORRUPT;goto done;
+        }
+    }
+    const uint32_t link=fr_entry(fat,tail);
+    if(link<0x0ffffff8u&&(link<2||link>=limit||!fr_bit(audit.owned,link))){
+        rc=IFS_FS_CORRUPT;goto done;
+    }
+    uint32_t root_sector=0,slot=0;
+    rc=fr_orphan_root(h,&g,fat,&root_sector,&slot,root);if(rc)goto done;
+    char path[]="/FILE0000.CHK";
+    for(unsigned i=0;;i++){
+        if(i>=10000){rc=IFS_FS_NO_SPACE;goto done;}
+        for(unsigned j=0,k=i;j<4;j++,k/=10)path[8-j]=(char)('0'+k%10u);
+        FILINFO found;
+        FRESULT result=f_stat(path,&found);
+        if(result==FR_NO_FILE)break;
+        if(result!=FR_OK){rc=IFS_FS_IO_ERROR;goto done;}
+    }
+    if(fr_cancel(h)){rc=IFS_FS_BUSY;goto done;}
+    IfsFatfsIo io=device;
+    if(detach()!=0){rc=IFS_FS_IO_ERROR;goto done;}
+    common_session.mutation_fault=1;
+    if((rc=fr_invalidate_fsinfo(h,&g)))goto done;
+    if(link<0x0ffffff8u){
+        /* Terminate only the orphan's edge into a shared, live tail. */
+        const uint32_t i=tail%(width/4u);
+        for(uint32_t copy=g.fat_copies;copy>0;copy--){
+            uint32_t at=(uint32_t)(g.fat_offset/width)+(copy-1u)*g.sectors_per_fat+tail/(width/4u);
+            if((rc=fat32_meta_read(h,&g,at,sector)))goto done;
+            if(fr_entry(sector,i)!=link){rc=IFS_FS_CORRUPT;goto done;}
+            fr_set(sector,i,0x0fffffffu);
+            if((rc=fat32_meta_write(h,&g,at,sector)))goto done;
+            if((rc=fat32_meta_read(h,&g,at,sector)))goto done;
+            if(fr_entry(sector,i)!=0x0fffffffu){rc=IFS_FS_IO_ERROR;goto done;}
+        }
+        if((rc=fat32_meta_flush(h)))goto done;
+    }
+    if((rc=fat32_meta_read(h,&g,root_sector,sector)))goto done;
+    if(memcmp(root,sector,width)){rc=IFS_FS_CORRUPT;goto done;}
+    uint8_t *entry=root+slot;
+    memset(entry,0,32);memcpy(entry,path+1,8);memcpy(entry+8,"CHK",3);
+    entry[11]=0x20;fr_dir_set(entry,head);fat32_meta_p32(entry+28,lost*g.cluster_bytes);
+    if((rc=fat32_meta_write(h,&g,root_sector,root))||(rc=fat32_meta_flush(h))||
+       (rc=fat32_meta_read(h,&g,root_sector,sector)))goto done;
+    if(memcmp(root,sector,width)||attach(&io)!=0){rc=IFS_FS_IO_ERROR;goto done;}
+    common_session.mutation_fault=0;
+    uint64_t errors=0;
+    rc=common_v2_check(context,0u,&errors);
+    if(!rc&&errors)rc=IFS_FS_CORRUPT;
+    if(!rc)*repaired=1;
+    else common_session.mutation_fault=1;
+done:
+    if(audit.queue)h->release(h->context,audit.queue);
+    if(audit.owned)h->release(h->context,audit.owned);
+    if(incoming)h->release(h->context,incoming);
+    if(fat)h->release(h->context,fat);
+    return rc;
+}
 static int fr_recover(void *context,uint32_t flags,uint64_t *repaired)
 {
     if(!repaired)return IFS_FS_INVALID;
@@ -591,8 +742,8 @@ static int fr_recover(void *context,uint32_t flags,uint64_t *repaired)
     if(common_session.reloc_plan)return IFS_FS_BUSY;
     int rc;
     uint64_t errors=0u;rc=common_v2_check(context,0u,&errors);
-    if(rc!=IFS_FS_OK || errors)return rc!=IFS_FS_OK?rc:IFS_FS_CORRUPT;
-    return IFS_FS_OK;
+    if(rc!=IFS_FS_OK)return rc;
+    return errors?fr_salvage(context,repaired):IFS_FS_OK;
 }
 static int guarded_fr_plan(void *v,const char *path,uint32_t policy,void **p)
 {

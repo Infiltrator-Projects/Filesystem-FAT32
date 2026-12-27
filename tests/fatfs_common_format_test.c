@@ -110,7 +110,7 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
     void *session=NULL,*plan=NULL;
     int rc=1;
 #define RELOC_CHECK(x) do{if(!(x)){fprintf(stderr,"FAT32 relocation line %d: %s\n",__LINE__,#x);goto cleanup;}}while(0)
-    for(unsigned pass=0u;pass<3u;++pass){
+    for(unsigned pass=0u;pass<6u;++pass){
         RELOC_CHECK(vol->format(io,32u,NULL,0u)==IFS_FS_OK);
         uint8_t native_boot[512];
         RELOC_CHECK(pread(disk->fd,native_boot,sizeof native_boot,0)==(ssize_t)sizeof native_boot);
@@ -146,10 +146,10 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
         RELOC_CHECK(fs->unmount(session)==IFS_FS_OK);session=NULL;
         RELOC_CHECK(fs->mount(io,&session,&info)==IFS_FS_OK);
         RELOC_CHECK(defrag->plan(session,"/",pass?10u:0u,&plan)==IFS_FS_OK && plan);
-        if(pass==2u){
-            /* Failure before publishing allocation changes: ordinary FAT
-             * must remount without a private replay record. */
-            disk->fail_flush=disk->flushes+1u;
+        if(pass>=2u){
+            /* Interrupt FSInfo, data, detached FAT publication, and the
+             * live splice. A detached chain must survive as a CHK file. */
+            disk->fail_flush=disk->flushes+pass-1u;
             RELOC_CHECK(defrag->execute(session,plan,&moved)!=IFS_FS_OK);
             disk->fail_flush=0u;
             defrag->release_plan(session,plan);plan=NULL;
@@ -160,7 +160,17 @@ static int relocation_regression(const IfsFsModuleApiV2 *api,IfsFsHostRuntimeV2 
             RELOC_CHECK(fs->unmount(session)==IFS_FS_OK);session=NULL;
             RELOC_CHECK(fs->mount(io,&session,&info)==IFS_FS_OK);
             uint64_t repaired=UINT64_MAX;
-            RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && !repaired);
+            RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && repaired==(uint64_t)(pass>=4u));
+            if(pass>=4u){
+                RELOC_CHECK(fs->read(session,"/FILE0000.CHK",0,actual,unit)==IFS_FS_OK);
+                int matched=0;
+                for(unsigned file=0;file<2;file++)for(unsigned chunk=0;chunk<3;chunk++){
+                    uint32_t i=0;
+                    while(i<unit && actual[i]==(uint8_t)(i*13u+chunk*47u+file*83u))i++;
+                    if(i==unit)matched=1;
+                }
+                RELOC_CHECK(matched);
+            }
             RELOC_CHECK(defrag->recover(session,0u,&repaired)==IFS_FS_OK && !repaired);
             /* A fresh plan completes standard FAT relocation. */
             RELOC_CHECK(defrag->plan(session,"/",10u,&plan)==IFS_FS_OK && plan);
