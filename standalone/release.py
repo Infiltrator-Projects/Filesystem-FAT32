@@ -55,7 +55,7 @@ def build_deb(profile, dest):
         manual = info_dir / (REPO + ".pdf")
         manual_builder.build(manual, ROOT / PDF.with_suffix(".pdfstreams"), VERSION)
         # Build firmware separately; the installed V2 carrier stays one file.
-        run(["bash", ROOT / "standalone/embed-firmware.sh", module])
+        run(["bash", ROOT / "tests/check-single-driver.sh", module])
         digest = hashlib.sha256(module.read_bytes()).hexdigest()
         pdf_digest = hashlib.sha256(manual.read_bytes()).hexdigest()
         revision = source_revision()
