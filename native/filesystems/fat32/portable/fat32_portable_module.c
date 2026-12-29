@@ -5,7 +5,7 @@
  * V4 separately exposes explicitly requested partition formatting.
  */
 #include "fat32_portable_module.h"
-#include <infiltratr/filesystem_partition_provider_v2.h>
+#include "filesystem_partition_provider_v2.h"
 #include "fat32_engine.h"
 #include "fat32_diskio.h"
 #include "fat32_module.h"
