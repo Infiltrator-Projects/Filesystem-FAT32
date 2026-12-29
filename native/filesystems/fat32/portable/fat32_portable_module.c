@@ -5,6 +5,7 @@
  * V4 separately exposes explicitly requested partition formatting.
  */
 #include "fat32_portable_module.h"
+#include <infiltratr/filesystem_partition_provider_v2.h>
 #include "fat32_engine.h"
 #include "fat32_diskio.h"
 #include "fat32_module.h"
@@ -1688,16 +1689,19 @@ static const IfsFsGroupHeaderV2 *common_query(
     if(group_id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_profile_ops.header;
     return NULL;
 }
-static const IfsFsModuleApiV2 common_v2={
-    IFS_FS_COMMON_ABI_V2,sizeof(IfsFsModuleApiV2),"fat32",
+static const IfsPartitionModuleV2 common_v2 = {
+    {
+    IFS_FS_COMMON_ABI_V2,sizeof(IfsPartitionModuleV2),"fat32",
     IFS_FS_PROFILE_HOSTED|IFS_FS_PROFILE_FREESTANDING|IFS_FS_PROFILE_FIRMWARE,
     IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|
     IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_ALLOCATION)|
     IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),
     common_query
+},
+    IFS_PARTITION_PROVIDER_V2
 };
 __attribute__((visibility("default")))
 const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void)
 {
-    return &common_v2;
+    return &common_v2.base;
 }
