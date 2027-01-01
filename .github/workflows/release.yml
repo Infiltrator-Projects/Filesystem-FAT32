@@ -50,7 +50,7 @@ jobs:
           import os
           import subprocess
           docs = Path("/System/Resources/Manuals/Filesystems")
-          manual = docs / "Filesystem-FAT32.pdf"
+          manual = docs / "FAT32.pdf"
           assert manual.read_bytes().startswith(b"%PDF-")
           assert manual.is_file() and not manual.is_symlink()
           report = subprocess.check_output(["dpkg-query", "-s", "filesystem-fat32"], text=True)
