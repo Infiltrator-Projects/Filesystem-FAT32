@@ -173,7 +173,7 @@ if __name__ == "__main__":
 # but use the identical verified Python source-embedded RUN/DEB packager everywhere.
 REPO = "Filesystem-FAT32"
 SLUG = REPO.lower()
-PACKAGE = "infiltrator-" + SLUG
+PACKAGE = SLUG
 
 PDF = Path("docs/FAT32.pdf")
 
@@ -184,11 +184,9 @@ def install_deps():
         ["dpkg-query", "-W", "-f=$" + "{Status}", p],
         capture_output=True, text=True).stdout.strip() != "install ok installed"]
     tools = ("cc", "readelf", "dpkg-deb", "dpkg-query", "cmake", "objcopy")
-    if missing or any(__import__("shutil").which(cmd) is None for cmd in tools):
-        prefix = [] if os.geteuid() == 0 else ["sudo"]
-        apt = [*prefix, "apt-get", "-o", "DPkg::Lock::Timeout=-1"]
-        run([*apt, "update"])
-        run([*apt, "install", "-y", "--no-install-recommends", *packages])
+    missing.extend(cmd for cmd in tools if __import__("shutil").which(cmd) is None)
+    if missing:
+        raise SystemExit("Missing build prerequisites  " + ", ".join(dict.fromkeys(missing)))
 
 def dependencies(module):
     """Reject external imports in either build profile before packaging."""

@@ -41,7 +41,7 @@ jobs:
           bash dist/*.run --help
           sudo bash dist/*.run --profile aggressive
           version=$(cat VERSION)
-          test "$(dpkg-query -W -f='${Version}' infiltrator-filesystem-fat32)" = "${version}+native1"
+          test "$(dpkg-query -W -f='${Version}' filesystem-fat32)" = "${version}+native1"
           python3 standalone/build.py --profile portable --output build/FAT32.so --check
           python3 - <<'PY'
           from pathlib import Path
@@ -53,7 +53,7 @@ jobs:
           manual = docs / "Filesystem-FAT32.pdf"
           assert manual.read_bytes().startswith(b"%PDF-")
           assert manual.is_file() and not manual.is_symlink()
-          report = subprocess.check_output(["dpkg-query", "-s", "infiltrator-filesystem-fat32"], text=True)
+          report = subprocess.check_output(["dpkg-query", "-s", "filesystem-fat32"], text=True)
           fields = dict(line.split(": ", 1) for line in report.splitlines() if ": " in line)
           assert fields["X-Infiltrator-Native-Profile"] == "aggressive"
           assert fields["X-Infiltrator-PGO"] == "trained-two-pass"
